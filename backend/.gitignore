@@ -1,0 +1,12 @@
+.env
+# 本地 SQLite 与运行时数据，勿提交
+data/
+*.db
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.uv/
+*.egg-info/
+dist/
+.pytest_cache/

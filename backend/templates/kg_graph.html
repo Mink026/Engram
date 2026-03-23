@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>记忆图谱</title>
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Noto Sans SC', -apple-system, sans-serif;
+      background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 50%, #16213e 100%);
+      min-height: 100vh;
+      color: #e8e8e8;
+      overflow: hidden;
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(ellipse at 20% 80%, rgba(88, 101, 242, 0.08) 0%, transparent 50%),
+                  radial-gradient(ellipse at 80% 20%, rgba(236, 72, 153, 0.06) 0%, transparent 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 56px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(15, 15, 26, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      z-index: 100;
+    }
+    .header h1 {
+      font-size: 1.25rem;
+      font-weight: 500;
+      background: linear-gradient(90deg, #a5b4fc, #c4b5fd);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .header .stats {
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+    .reset-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      margin-left: 12px;
+      border: none;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #94a3b8;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .reset-btn:hover {
+      background: rgba(165, 180, 252, 0.2);
+      color: #a5b4fc;
+    }
+    .reset-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+    .search-box {
+      position: fixed;
+      top: 72px;
+      left: 24px;
+      z-index: 100;
+      width: 280px;
+    }
+    .search-box input {
+      width: 100%;
+      padding: 10px 16px 10px 40px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      background: rgba(30, 30, 50, 0.9);
+      color: #e8e8e8;
+      font-size: 0.9rem;
+      font-family: inherit;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .search-box input::placeholder { color: #64748b; }
+    .search-box input:focus {
+      outline: none;
+      border-color: #6366f1;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+    }
+    .legend {
+      position: fixed;
+      bottom: 24px;
+      left: 24px;
+      z-index: 100;
+      padding: 12px 16px;
+      background: rgba(15, 15, 26, 0.9);
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 0.75rem;
+    }
+    .legend h4 { margin-bottom: 8px; color: #94a3b8; font-weight: 500; }
+    .legend-items { display: flex; flex-wrap: wrap; gap: 8px; }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+    .detail-panel {
+      position: fixed;
+      top: 0;
+      right: -400px;
+      width: 380px;
+      height: 100%;
+      background: rgba(15, 15, 26, 0.98);
+      border-left: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 24px;
+      overflow-y: auto;
+      transition: right 0.3s ease;
+      z-index: 100;
+    }
+    .detail-panel.open { right: 0; }
+    .detail-panel h3 { margin-bottom: 12px; font-size: 1.1rem; color: #a5b4fc; }
+    .detail-panel .labels { margin-bottom: 12px; }
+    .detail-panel .label-tag {
+      display: inline-block;
+      padding: 0 8px;
+      margin-right: 6px;
+      font-size: 0.7rem;
+      border-radius: 4px;
+      background: rgba(99, 102, 241, 0.2);
+      color: #a5b4fc;
+    }
+    .detail-panel .summary {
+      font-size: 0.85rem;
+      line-height: 1.6;
+      color: #94a3b8;
+      white-space: pre-wrap;
+    }
+    .detail-panel .edges { margin-top: 16px; }
+    .detail-panel .edge-item {
+      padding: 10px;
+      margin-bottom: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 6px;
+      font-size: 0.8rem;
+      border-left: 3px solid #6366f1;
+    }
+    .detail-panel .edge-type { color: #a5b4fc; font-weight: 500; }
+    .detail-panel .edge-fact { color: #94a3b8; margin-top: 4px; }
+    .close-btn {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      background: none;
+      border: none;
+      color: #64748b;
+      cursor: pointer;
+      font-size: 1.2rem;
+      padding: 4px;
+    }
+    .close-btn:hover { color: #e8e8e8; }
+    #graph-container {
+      position: fixed;
+      top: 56px;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 1;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <h1>记忆图谱</h1>
+    <div style="display:flex;align-items:center;">
+      <button class="reset-btn" id="reset-view" title="归位：恢复初始视图">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+        </svg>
+      </button>
+      <span class="stats" id="stats">加载中...</span>
+    </div>
+  </header>
+  <div class="search-box">
+    <input type="text" id="search" placeholder="搜索节点名称..." />
+  </div>
+  <div class="legend">
+    <h4>节点类型</h4>
+    <div class="legend-items" id="legend-items"></div>
+  </div>
+  <div class="detail-panel" id="detail-panel">
+    <button class="close-btn" id="close-panel">×</button>
+    <div id="detail-content"></div>
+  </div>
+  <div id="graph-container"></div>
+
+  <script>
+    const KG_DATA = {{KG_DATA}};
+
+    // 参考 kg_viewer_flutter 简洁配色：Entity 蓝、Episodic 灰
+    const LABEL_COLORS = {
+      'Entity': '#6BA3D4',
+      'Episodic': '#8A9CAA',
+      'Object': '#6366f1',
+      'Topic': '#ec4899',
+      'Document': '#10b981',
+      'Location': '#f59e0b',
+      'Event': '#8b5cf6',
+      'User': '#06b6d4',
+      'Organization': '#84cc16',
+      'Assistant': '#f97316',
+      'Preference': '#e879f9',
+      'default': '#64748b'
+    };
+    const LEGEND_LABELS = { 'Entity': '实体', 'Episodic': '对话片段' };
+
+    const nodeLabel = (n) => (n.type || (n.labels && n.labels[0])) || 'default';
+    const nodeColor = (n) => LABEL_COLORS[nodeLabel(n)] || LABEL_COLORS.default;
+
+    // Entity 同名校准：同名且同 group_id 的 Entity 合并为一个节点，Episodic 不合并
+    const groupId = (n) => String(n.group_id ?? KG_DATA.group_id ?? '');
+    const entityByKey = {};
+    const idToCanonicalId = {};
+    KG_DATA.nodes.forEach(n => {
+      const isEntity = nodeLabel(n) === 'Entity';
+      if (isEntity) {
+        const name = String(n.name || '').trim();
+        const gid = groupId(n);
+        const key = name + '\0' + gid;
+        if (!entityByKey[key]) {
+          entityByKey[key] = { ...n };
+          idToCanonicalId[n.id] = n.id;
+        } else {
+          idToCanonicalId[n.id] = entityByKey[key].id;
+          const canon = entityByKey[key];
+          if (n.summary && !canon.summary) canon.summary = n.summary;
+          else if (n.summary && canon.summary && canon.summary !== n.summary) {
+            canon.summary = canon.summary + '\n\n' + n.summary;
+          }
+        }
+      } else {
+        idToCanonicalId[n.id] = n.id;
+      }
+    });
+
+    const mergedNodes = [
+      ...Object.values(entityByKey),
+      ...KG_DATA.nodes.filter(n => nodeLabel(n) !== 'Entity')
+    ];
+    const nodeMap = {};
+    mergedNodes.forEach(n => { nodeMap[n.id] = n; });
+
+    const edgeMap = {};
+    KG_DATA.edges.forEach(e => {
+      const from = idToCanonicalId[e.source] ?? e.source;
+      const to = idToCanonicalId[e.target] ?? e.target;
+      if (from === to) return;
+      const key = from + '|' + to + '|' + (e.type || '');
+      if (!edgeMap[key]) edgeMap[key] = { from, to, type: e.type, fact: e.fact };
+      else if (e.fact && edgeMap[key].fact !== e.fact) {
+        edgeMap[key].fact = (edgeMap[key].fact || '') + '\n' + e.fact;
+      }
+    });
+    const mergedEdges = Object.values(edgeMap);
+    const episodicIds = new Set(mergedNodes.filter(n => nodeLabel(n) === 'Episodic').map(n => n.id));
+
+    const degreeMap = {};
+    mergedEdges.forEach(e => {
+      degreeMap[e.from] = (degreeMap[e.from] || 0) + 1;
+      degreeMap[e.to] = (degreeMap[e.to] || 0) + 1;
+    });
+    const maxDegree = Math.max(1, ...Object.values(degreeMap));
+    const nodeSize = (n) => 12 + (degreeMap[n.id] || 0) / maxDegree * 10;
+
+    const visNodes = new vis.DataSet(
+      mergedNodes.map(n => ({
+        id: n.id,
+        label: n.name,
+        value: nodeSize(n),
+        color: nodeColor(n),
+        font: { size: 12, color: '#e8e8e8', face: 'Noto Sans SC' },
+        hidden: nodeLabel(n) === 'Episodic'
+      }))
+    );
+
+    const visEdges = new vis.DataSet(
+      mergedEdges.map((e, i) => ({
+        id: 'e' + i,
+        from: e.from,
+        to: e.to,
+        label: e.type,
+        font: { size: 9, align: 'middle', color: '#ffffff', background: 'none', strokeWidth: 0 },
+        hidden: episodicIds.has(e.from) || episodicIds.has(e.to)
+      }))
+    );
+
+    const visData = { nodes: visNodes, edges: visEdges };
+    const container = document.getElementById('graph-container');
+    const options = {
+      nodes: {
+        shape: 'dot',
+        borderWidth: 2,
+        borderColor: '#ffffff',
+        font: { size: 12 },
+        scaling: { min: 12, max: 22, label: { enabled: false } }
+      },
+      edges: {
+        width: 1.5,
+        color: { color: '#334155', highlight: '#6366f1' },
+        smooth: { type: 'continuous' },
+        font: { size: 9, color: '#ffffff', background: 'none', strokeWidth: 0 }
+      },
+      physics: {
+        enabled: true,
+        forceAtlas2Based: {
+          gravitationalConstant: -80,
+          centralGravity: 0.01,
+          springLength: 150,
+          springConstant: 0.08
+        },
+        solver: 'forceAtlas2Based',
+        stabilization: { iterations: 150 }
+      },
+      interaction: {
+        hover: true,
+        tooltipDelay: 200,
+        zoomView: true,
+        dragView: true
+      }
+    };
+
+    const network = new vis.Network(container, visData, options);
+
+    document.getElementById('reset-view').addEventListener('click', () => {
+      network.fit({ animation: { duration: 300, easingFunction: 'easeInOutQuad' } });
+    });
+
+    document.getElementById('stats').textContent =
+      `${mergedNodes.length} 个节点 · ${mergedEdges.length} 条关系`;
+
+    const legendItems = {};
+    mergedNodes.forEach(n => {
+      const l = nodeLabel(n);
+      if (!legendItems[l]) legendItems[l] = nodeColor(n);
+    });
+    Object.entries(legendItems).forEach(([label, color]) => {
+      const div = document.createElement('div');
+      div.className = 'legend-item';
+      const displayName = LEGEND_LABELS[label] || label;
+      div.innerHTML = `<span class="legend-dot" style="background:${color}"></span><span>${displayName}</span>`;
+      document.getElementById('legend-items').appendChild(div);
+    });
+
+    const searchInput = document.getElementById('search');
+    searchInput.addEventListener('input', () => {
+      const q = searchInput.value.trim().toLowerCase();
+      const matchMap = {};
+      mergedNodes.forEach(n => {
+        const match = (!q && !episodicIds.has(n.id)) || (q && (n.name || '').toLowerCase().includes(q));
+        matchMap[n.id] = match;
+        visNodes.update({ id: n.id, hidden: !match });
+      });
+      mergedEdges.forEach((e, i) => {
+        const fromVis = matchMap[e.from];
+        const toVis = matchMap[e.to];
+        visEdges.update({ id: 'e' + i, hidden: !(fromVis && toVis) });
+      });
+    });
+
+    const detailPanel = document.getElementById('detail-panel');
+    const detailContent = document.getElementById('detail-content');
+    const closePanel = document.getElementById('close-panel');
+
+    network.on('click', (params) => {
+      if (params.nodes.length) {
+        const id = params.nodes[0];
+        const node = nodeMap[id];
+        if (!node) return;
+        const nodeEdges = mergedEdges.filter(e => e.from === id || e.to === id);
+        detailContent.innerHTML = `
+          <h3>${node.name}</h3>
+          <div class="labels">${(node.labels || []).map(l => `<span class="label-tag">${l}</span>`).join('')}</div>
+          ${node.summary ? `<div class="summary">${node.summary.replace(/\\n/g, '\n')}</div>` : ''}
+          <div class="edges">
+            <h4 style="margin-top:16px;color:#94a3b8;font-size:0.85rem">关联关系</h4>
+            ${nodeEdges
+              .map(e => {
+                const otherId = e.from === id ? e.to : e.from;
+                const other = nodeMap[otherId];
+                const dir = e.from === id ? '→' : '←';
+                return `<div class="edge-item">
+                  <div class="edge-type">${e.type || 'RELATES_TO'} ${dir} ${other ? other.name : '?'}</div>
+                  ${e.fact ? `<div class="edge-fact">${e.fact}</div>` : ''}
+                </div>`;
+              })
+              .join('')}
+          </div>
+        `;
+        detailPanel.classList.add('open');
+      }
+    });
+
+    closePanel.addEventListener('click', () => detailPanel.classList.remove('open'));
+  </script>
+</body>
+</html>
