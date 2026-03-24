@@ -1,5 +1,12 @@
 """
 Executor 基类 - 文本任务执行器（无多模态、无计费）
+
+工具集约定（与 agent_platform 一致）：
+  在子类中实现 get_tools()，返回 tools_lib 里代码定义的常量，例如：
+    def get_tools(self):
+        from tools_lib import GENERAL_TOOLS
+        return GENERAL_TOOLS
+  具名工具集在 tools_lib 中用 get_tools_by_names([...]) 组装；仅 YAML 的执行器用 tool_preset 引用预设。
 """
 import asyncio
 from abc import ABC, abstractmethod

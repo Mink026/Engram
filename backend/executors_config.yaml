@@ -11,6 +11,14 @@
 #   python_class : 可选，若需要自定义工具/逻辑，指定 Python 类路径
 #                  格式：executors.模块名.类名
 #                  该类需继承 core.base_executor.BaseExecutor
+#   tool_preset : 可选，仅「仅 YAML」执行器有效。在 tools_lib.TOOL_PRESETS 中定义的预设名
+#                  （代码里规定每组工具）。默认 general。常用：general、empty、analyst
+#   tools       : 可选，按工具名显式覆盖 tool_preset / 类 get_tools（调试用）
+#                  - 仅 YAML：写了则完全按名称列表加载；[] 表示无工具
+#                  - 带 python_class：不写则用类 get_tools()；写了则按名称覆盖
+#
+# 与 agent_platform 一致：常规在 tools_lib 里维护 GENERAL_TOOLS 等，Python 类里 return GENERAL_TOOLS。
+# @tool 定义在 backend/tools/，并在 tools/__init__.py 注册进 ALL_TOOLS。
 #
 # ============================================================
 
@@ -24,6 +32,8 @@ executors:
       你是一个专业的AI助手，擅长分析和解决各类问题。
       请根据当前任务的要求，提供清晰、准确、有条理的回答。
       如果当前任务涉及多个步骤，只完成"当前任务"部分，不要提前执行后续步骤。
+      若用户询问当前日期、时间或「现在几点」，应调用工具 get_current_time（默认中国时区，可传 iana_timezone 如 UTC）。
+    # tool_preset 省略时默认为 general（见 tools_lib.TOOL_PRESETS）
 
   # ── 示例：添加纯文本自定义执行器（只需修改此文件，无需写代码）──
   # - role_key: analyst

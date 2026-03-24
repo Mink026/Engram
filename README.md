@@ -6,6 +6,12 @@ A **text-only** conversational agent with a **Planner → Manager → Executor**
 
 **Engram** (neuroscience): the physical trace of a memory in the brain—aligned with “dialogue agent + persistent memory graph.”
 
+## Screenshots
+
+| Chat (streaming + sessions) | Memory graph (Neo4j / vis-network) |
+|------------------------------|-------------------------------------|
+| ![Chat UI](docs/static/screenshots/Chat.png) | ![Memory graph](docs/static/screenshots/Graph.png) |
+
 ---
 
 ## Features
@@ -26,12 +32,15 @@ A **text-only** conversational agent with a **Planner → Manager → Executor**
 
 ```
 engram/
+├── docs/static/screenshots/ # UI screenshots (README)
 ├── backend/                 # FastAPI, uv
 │   ├── main.py              # Entry, port 5000 by default
 │   ├── config.py            # Loads .env
 │   ├── executors_config.yaml
 │   ├── core/                # planner, manager, base_executor, state
 │   ├── executors/           # registry + custom executors
+│   ├── tools/               # @tool definitions → ALL_TOOLS
+│   ├── tools_lib/           # TOOL_REGISTRY, get_tools_by_names
 │   ├── graph/               # LangGraph workflow
 │   ├── services/            # agent SSE, Graphiti, session store
 │   ├── routes/              # /api/chat, /api/kg/*, sessions
@@ -108,23 +117,30 @@ If `DATABASE_URL` is unset, SQLite is used automatically; history still persists
 
 ## Custom executors
 
-### A. YAML-only (no code)
+### Tool functions (`agent_platform`-style: code-first presets)
 
-Edit `backend/executors_config.yaml`:
+1. Declare `@tool` functions under `backend/tools/` and register them via `tools/__init__.py` (`_TOOL_MODULES`).
+2. In **`tools_lib/__init__.py`**, define named sets the same way as `GENERAL_TOOLS` / `RESEARCHER_TOOLS` in agent_platform:
 
-```yaml
-- role_key: analyst
-  name: Data analyst
-  desc: For statistics and data interpretation
-  system_prompt: |
-    You are a data analyst. Present findings clearly.
+```python
+GENERAL_TOOLS = get_tools_by_names(["get_current_time", "calculate"])
+TOOL_PRESETS = {"general": GENERAL_TOOLS, "empty": EMPTY_TOOLS, ...}
 ```
 
-Restart the backend. The Planner discovers `role_key` values from the registry.
+3. **Python executors**: implement `get_tools()` → `return GENERAL_TOOLS` (see `executors/example_executor.py`).
+4. **YAML-only executors**: set `tool_preset: general` (or `empty`, `analyst`, …) instead of listing every tool name.
 
-### B. Python class (tools)
+Optional `tools: [name, ...]` in YAML still overrides presets / class `get_tools()` when you need an explicit exception.
 
-1. Add e.g. `backend/executors/researcher.py` implementing `BaseExecutor` (`role_name`, `system_prompt`, `get_tools()`).
+Use `tools_lib.list_registered_tool_names()` and `list_tool_presets()` for debugging.
+
+### A. YAML-only (no code)
+
+Edit `backend/executors_config.yaml` (optional `tools` as above). Restart the backend. The Planner reads `role_key` values from the registry.
+
+### B. Python class
+
+1. Add e.g. `backend/executors/researcher.py` implementing `BaseExecutor` (`role_name`, `system_prompt`, `get_tools()`), or rely on YAML `tools` to inject shared tools without custom `get_tools`.
 2. Register in YAML:
 
 ```yaml

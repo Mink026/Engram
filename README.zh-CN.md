@@ -6,6 +6,12 @@
 
 **Engram**（神经科学术语）：大脑中存储记忆的神经痕迹，与「对话 Agent + 持久记忆图谱」的定位一致。
 
+## 截图
+
+| 对话（流式 + 会话） | 记忆图谱（Neo4j / vis-network） |
+|---------------------|--------------------------------|
+| ![对话界面](docs/static/screenshots/Chat.png) | ![记忆图谱](docs/static/screenshots/Graph.png) |
+
 ---
 
 ## 功能概览
@@ -26,12 +32,15 @@
 
 ```
 engram/
+├── docs/static/screenshots/ # 界面截图（README 引用）
 ├── backend/                 # FastAPI，uv 管理
 │   ├── main.py              # 入口，默认端口 5000
 │   ├── config.py            # 读取 .env
 │   ├── executors_config.yaml
 │   ├── core/                # planner、manager、base_executor、state
 │   ├── executors/           # 注册表与自定义执行器
+│   ├── tools/               # @tool 定义，汇总为 ALL_TOOLS
+│   ├── tools_lib/           # TOOL_REGISTRY、get_tools_by_names
 │   ├── graph/               # LangGraph 工作流
 │   ├── services/            # Agent SSE、Graphiti、会话存储
 │   ├── routes/              # /api/chat、/api/kg/*、sessions
@@ -108,24 +117,25 @@ npm run dev
 
 ## 添加自定义 Executor
 
+### 工具函数（与 agent_platform 相同：**代码里规定工具集**）
+
+1. 在 `backend/tools/` 下用 `@tool` 声明，并在 `tools/__init__.py` 的 `_TOOL_MODULES` 中注册。
+2. 在 **`tools_lib/__init__.py`** 用 `get_tools_by_names([...])` 定义 `GENERAL_TOOLS`、`ANALYST_TOOLS` 等，并加入 `TOOL_PRESETS`（与 agent_platform 的 `GENERAL_TOOLS` / `RESEARCHER_TOOLS` 一致）。
+3. **Python 执行器**：在 `get_tools()` 里写 `from tools_lib import GENERAL_TOOLS; return GENERAL_TOOLS`（参考 `executors/example_executor.py`）。
+4. **仅 YAML 的执行器**：写 `tool_preset: general`（或 `empty`、`analyst` 等），不必逐条列工具名。
+
+仍可在 YAML 里写 `tools: [名称, …]` 作为特例覆盖（优先级高于 `tool_preset` / 类的 `get_tools()`）。
+
+`tools_lib.list_tool_presets()` / `list_registered_tool_names()` 可用来排查配置。
+
 ### 方式一：只改 YAML（无代码）
 
-编辑 `backend/executors_config.yaml`：
+编辑 `backend/executors_config.yaml`（按需加 `tools`）。重启后端即可。
 
-```yaml
-- role_key: analyst
-  name: 数据分析师
-  desc: 适用于数据分析、统计解读
-  system_prompt: |
-    你是一个数据分析师，请结构化输出分析结论。
-```
+### 方式二：Python 类
 
-重启后端。Planner 会从注册表读取可用 `role_key`。
-
-### 方式二：Python 类（支持工具）
-
-1. 在 `backend/executors/` 下新增文件，实现 `BaseExecutor`（`role_name`、`system_prompt`、`get_tools()`）。
-2. 在 YAML 中注册：
+1. 在 `backend/executors/` 下实现 `BaseExecutor`，或在 YAML 里用 `tools` 注入共享工具而无需在类里写 `get_tools`。
+2. YAML 注册示例：
 
 ```yaml
 - role_key: researcher
